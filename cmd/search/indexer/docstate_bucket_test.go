@@ -51,7 +51,7 @@ func (k *statusKV) Status(ctx context.Context) (jetstream.KeyValueStatus, error)
 func TestReadyz_FollowsDocStateBucket(t *testing.T) {
 	const timeout = 50 * time.Millisecond
 
-	p := newProbes(time.Minute)
+	p := newProbes(time.Minute, time.Minute)
 	p.cacheSynced.Store(true)
 	p.consumersAttached.Store(true)
 
