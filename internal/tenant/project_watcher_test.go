@@ -1,6 +1,7 @@
 package tenant
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -101,7 +102,7 @@ func TestProjectWatcher_OnTenantDisengaged_CallsDeleteByFilter(t *testing.T) {
 
 	require.Len(t, spy.calls, 1, "DeleteDocumentsByFilter should be called once per ready policy")
 	assert.Equal(t, "pod-index", spy.calls[0].indexUID)
-	assert.Equal(t, `_tenant = "my-project"`, spy.calls[0].filter)
+	assert.Equal(t, `_tenant_type = "Project" AND _tenant = "my-project"`, spy.calls[0].filter)
 }
 
 func TestProjectWatcher_OnTenantDisengaged_SkipsPoliciesWithNoIndexName(t *testing.T) {
@@ -145,6 +146,66 @@ func TestProjectWatcher_OnTenantDisengaged_MultiplePolicies(t *testing.T) {
 
 	assert.Len(t, spy.calls, 2, "DeleteDocumentsByFilter should be called once per policy with an IndexName")
 	for _, call := range spy.calls {
-		assert.Equal(t, `_tenant = "tenant-x"`, call.filter)
+		assert.Equal(t, `_tenant_type = "Project" AND _tenant = "tenant-x"`, call.filter)
 	}
+}
+
+type filterIndex struct {
+	t    *testing.T
+	docs map[string][]map[string]string
+}
+
+func (f *filterIndex) DeleteDocumentsByFilter(indexUID string, filter string) error {
+	clauses := strings.Split(filter, " AND ")
+	kept := f.docs[indexUID][:0]
+	for _, doc := range f.docs[indexUID] {
+		if !f.matches(doc, clauses) {
+			kept = append(kept, doc)
+		}
+	}
+	f.docs[indexUID] = kept
+	return nil
+}
+
+func (f *filterIndex) matches(doc map[string]string, clauses []string) bool {
+	for _, clause := range clauses {
+		field, quoted, ok := strings.Cut(clause, " = ")
+		require.True(f.t, ok, "unsupported filter clause %q", clause)
+		value := strings.Trim(quoted, `"`)
+		if !strings.EqualFold(doc[field], value) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestProjectWatcher_OnTenantDisengaged_KeepsSameNamedOwners(t *testing.T) {
+	doc := func(tenantType, tenant string) map[string]string {
+		return map[string]string{"_tenant_type": tenantType, "_tenant": tenant}
+	}
+	index := &filterIndex{t: t, docs: map[string][]map[string]string{
+		"pod-index": {
+			doc("Project", "acme"),
+			doc("Organization", "acme"),
+			doc("User", "acme"),
+			doc("unscoped", "unscoped"),
+			doc("Project", "other"),
+		},
+	}}
+
+	policy := &v1alpha1.ResourceIndexPolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: "pod-policy"},
+		Status:     v1alpha1.ResourceIndexPolicyStatus{IndexName: "pod-index"},
+	}
+	w := &ProjectWatcher{policyCache: newStubPolicyCache(policy), searchSDK: index}
+
+	w.OnTenantDisengaged("acme")
+	w.OnTenantDisengaged("unscoped")
+
+	assert.ElementsMatch(t, []map[string]string{
+		doc("Organization", "acme"),
+		doc("User", "acme"),
+		doc("unscoped", "unscoped"),
+		doc("Project", "other"),
+	}, index.docs["pod-index"])
 }

@@ -59,7 +59,7 @@ func (w *ProjectWatcher) OnTenantDisengaged(tenantName string) {
 		return
 	}
 
-	filter := `_tenant = "` + tenantName + `"`
+	filter := `_tenant_type = "` + TenantTypeProject + `" AND _tenant = "` + tenantName + `"`
 
 	policies := w.policyCache.GetPolicies()
 	for _, cp := range policies {
