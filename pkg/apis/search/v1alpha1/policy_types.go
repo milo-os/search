@@ -76,12 +76,12 @@ type ResourceIndexPolicySpec struct {
 	//
 	// Only set AllContexts for kinds where any signed-in user may read every
 	// indexed instance, and use conditions to leave out instances that aren't
-	// public. The filter matches documents by their stored tenant, and that
-	// isn't always where they were written: reindexing stores every
-	// core-control-plane object as platform, and an audit event without a
-	// scope falls back to platform. The filter is a second line of defence,
-	// not the guarantee. Search results still report each document's stored
-	// tenant.
+	// public. A reindex stores an object that names no owner under the
+	// platform root only if it carries the label
+	// search.miloapis.com/tenant: platform, and otherwise as unscoped, which
+	// only a query at the platform root finds. Owners are read from the
+	// object, not checked, so the filter is a second line of defence, not the
+	// guarantee. Search results still report each document's stored tenant.
 	// +kubebuilder:validation:Enum=Tenant;AllContexts
 	// +kubebuilder:default=Tenant
 	// +optional

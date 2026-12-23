@@ -273,11 +273,13 @@ The existing Activity system already provides the infrastructure Search needs fo
 
 | Activity Scope Type | Search `_tenant_type` | Search `_tenant` |
 |---------------------|----------------------|------------------|
-| `global` | `Global` | Scope name, or `"platform"` if the event has none |
+| `global` | The owner the object names, or `Global` if it names none | That owner's name, or the scope name, or `"platform"` if the event has none |
 | `organization` | `Organization` | Organization name |
 | `project` | `Project` | Project name |
 | `user` | `User` | User name |
-| No scope annotation | `platform` | `"platform"` |
+| No scope annotation | The owner the object names, or `unscoped` if it names none | That owner's name, or `"unscoped"` |
+
+An object labelled `search.miloapis.com/tenant: platform` that names no organization, project or user counts as owned by `platform`. Single-tenant mode doesn't read owners, and stores an event with no scope annotation as `platform`.
 
 The indexer title-cases every scope type except the `platform` fallback (`extractTenantFromAuditEvent` in `internal/indexer/consumer.go`).
 
@@ -334,7 +336,7 @@ When a project control plane is deleted:
 - Project control planes cannot read search indexes directly (only platform cluster API server)
 - Audit events contain full resource data - ensure NATS transport is secured (TLS)
 - Meilisearch access restricted to indexer and API server components
-- Queries made in a user or project context are filtered to that context. Queries in other contexts (such as an organization) or with an incomplete parent context are refused with 403. On indexes whose ResourceIndexPolicy sets `visibility: AllContexts`, they also find documents stored under the platform root (`_tenant_type` `platform` or `Global`), but not documents stored under other tenants. Stored tenants aren't always where a document was written: reindexing stores every core-control-plane object as `platform`, and an audit event without a scope falls back to `platform`. So only set `AllContexts` for kinds where any signed-in user may read every indexed instance, and use the policy's conditions to leave out instances that aren't public (see [API Design](../api-design.md#visibility))
+- Queries made in a user or project context are filtered to that context. Queries in other contexts (such as an organization) or with an incomplete parent context are refused with 403. On indexes whose ResourceIndexPolicy sets `visibility: AllContexts`, they also find documents stored under the platform root (`_tenant_type` `platform` or `Global`), but not documents stored under other tenants. A reindex stores an object under the owner it names, as `platform` if it names none and carries the label `search.miloapis.com/tenant: platform`, and otherwise as `unscoped`, which only platform-root queries find. Search doesn't check those markers against the live owner. So only set `AllContexts` for kinds where any signed-in user may read every indexed instance, and use the policy's conditions to leave out instances that aren't public (see [API Design](../api-design.md#visibility))
 
 ### Platform Capability Integrations
 

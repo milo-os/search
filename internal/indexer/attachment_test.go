@@ -65,7 +65,7 @@ func TestConsumers_ReattachAfterTheConsumerStops(t *testing.T) {
 			return NewIndexer(c, &PolicyCache{}, nil, false)
 		},
 		"reindex": func(c jetstream.Consumer) consumerUnderTest {
-			return NewReindexConsumer(c, &PolicyCache{}, nil)
+			return NewReindexConsumer(c, &PolicyCache{}, nil, false)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
