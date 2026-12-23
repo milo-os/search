@@ -273,11 +273,13 @@ The existing Activity system already provides the infrastructure Search needs fo
 
 | Activity Scope Type | Search `_tenant_type` | Search `_tenant` |
 |---------------------|----------------------|------------------|
-| `global` | `Global` | Scope name, or `"platform"` if the event has none |
+| `global` | The owner the object names, or `Global` if it names none | That owner's name, or the scope name, or `"platform"` if the event has none |
 | `organization` | `Organization` | Organization name |
 | `project` | `Project` | Project name |
 | `user` | `User` | User name |
-| No scope annotation | `platform` | `"platform"` |
+| No scope annotation | The owner the object names, or `unscoped` if it names none | That owner's name, or `"unscoped"` |
+
+An object labelled `search.miloapis.com/tenant: platform` that names no organization, project or user counts as owned by `platform`. Single-tenant mode doesn't read owners, and stores an event with no scope annotation as `platform`.
 
 The indexer title-cases every scope type except the `platform` fallback (`extractTenantFromAuditEvent` in `internal/indexer/consumer.go`).
 

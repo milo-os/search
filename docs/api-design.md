@@ -236,10 +236,12 @@ metadata:
     search.miloapis.com/tenant: platform
 ```
 
-Without the label, a reindex stores an object that names no owner as
-`unscoped`, and only platform-root queries find it. Search ignores the label on
-an object that belongs to an organization, project or user, and on one written
-in their scope.
+In multi-tenant mode, a reindex stores an object that names no owner and has no
+label as `unscoped`, and only platform-root queries find it. Search ignores the
+label on an object written in an organization, project or user scope. It also
+ignores it on one that names an owner through its namespace, an owner reference
+or the `resourcemanager.miloapis.com/organization-name` label. Don't set it on
+anything else that is private to a tenant.
 
 ### Resource search queries
 
