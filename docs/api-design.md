@@ -208,7 +208,7 @@ filtered to its own documents or those stored under the platform root:
 ```
 
 `Global` is the tenant type of a write at Milo's root scope and `platform` the
-type reindexing and unscoped audit events use. Documents stored under other
+type of an object labelled `search.miloapis.com/tenant: platform`. Documents stored under other
 users', organizations' or projects' tenants stay hidden, and a platform-root
 query is still unfiltered.
 
@@ -222,11 +222,24 @@ tenant.
 
 Only set `AllContexts` for kinds where any signed-in user may read every indexed
 instance, and use the policy's `conditions` to leave out instances that aren't
-public. The filter matches documents by their stored tenant, which isn't always
-where they were written: reindexing stores every core-control-plane object as
-`platform`, including organization- and user-scoped ones, and an audit event
-without a scope falls back to `platform`. So the filter is a second line of
-defence, not the guarantee, and no per-caller access check is made.
+public. The filter matches documents by their stored tenant, which search reads
+from the object when a request scope doesn't give it, without checking it
+against the live owner. So the filter is a second line of defence, not the
+guarantee, and no per-caller access check is made.
+
+A reindex has no request scope, so an object meant to be found from every
+context must say so itself. Set this label on it:
+
+```yaml
+metadata:
+  labels:
+    search.miloapis.com/tenant: platform
+```
+
+Without the label, a reindex stores an object that names no owner as
+`unscoped`, and only platform-root queries find it. Search ignores the label on
+an object that belongs to an organization, project or user, and on one written
+in their scope.
 
 ### Resource search queries
 

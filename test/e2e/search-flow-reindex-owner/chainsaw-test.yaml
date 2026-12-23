@@ -5,14 +5,16 @@ metadata:
 spec:
   description: |
     Verifies that a reindex of the core control plane stores each object under the
-    owner the object itself names, and never as platform-owned.
+    owner the object itself names, and as platform-owned only when it is labelled so.
 
-    Two PodDisruptionBudgets exist before their ResourceIndexPolicy does, so the
+    Three PodDisruptionBudgets exist before their ResourceIndexPolicy does, so the
     policy's reindex is what indexes them:
       - one in the organization-e2e-reindex-acme namespace, which must be stored as
         tenant.type=Organization, tenant.name=e2e-reindex-acme;
       - one in the default namespace with no owner, which must be stored as
-        tenant.type=unscoped, tenant.name=unscoped.
+        tenant.type=unscoped, tenant.name=unscoped;
+      - one in the default namespace labelled search.miloapis.com/tenant: platform,
+        which must be stored as tenant.type=platform, tenant.name=platform.
 
     PodDisruptionBudgets are used because no other suite indexes them, so no other
     policy shares the index.
@@ -27,7 +29,7 @@ spec:
             timeout: 90s
             content: |
               kubectl delete resourceindexpolicy e2e-reindex-owner-pdb-policy --ignore-not-found=true || true
-              kubectl delete poddisruptionbudget e2e-reindex-unowned-pdb -n default --ignore-not-found=true || true
+              kubectl delete poddisruptionbudget e2e-reindex-unowned-pdb e2e-reindex-platform-pdb -n default --ignore-not-found=true || true
               kubectl delete namespace organization-e2e-reindex-acme --ignore-not-found=true --wait=true || true
               sleep 5
             check:
@@ -44,7 +46,7 @@ spec:
                 name: organization-e2e-reindex-acme
 
     - name: create-objects-before-policy
-      description: "Creates one organization-owned and one unowned PodDisruptionBudget before any policy indexes them"
+      description: "Creates one organization-owned, one unowned and one platform PodDisruptionBudget before any policy indexes them"
       try:
         - apply:
             resource:
@@ -73,6 +75,23 @@ spec:
                   e2e-reindex-owner: "true"
                 annotations:
                   e2e.search.test/reindex-tag: "reindex-owner-unowned-k7m"
+              spec:
+                minAvailable: 0
+                selector:
+                  matchLabels:
+                    app: e2e-reindex-owner-none
+        - apply:
+            resource:
+              apiVersion: policy/v1
+              kind: PodDisruptionBudget
+              metadata:
+                name: e2e-reindex-platform-pdb
+                namespace: default
+                labels:
+                  e2e-reindex-owner: "true"
+                  search.miloapis.com/tenant: platform
+                annotations:
+                  e2e.search.test/reindex-tag: "reindex-owner-platform-p4x"
               spec:
                 minAvailable: 0
                 selector:
@@ -175,7 +194,7 @@ spec:
               ($error): ~
 
     - name: R3-no-platform-owned-documents
-      description: "R3: Neither reindexed object is stored as platform-owned"
+      description: "R3: Neither unlabelled object is stored as platform-owned"
       try:
         - script:
             timeout: 30s
@@ -199,6 +218,31 @@ spec:
             check:
               ($error): ~
 
+    - name: R4-labelled-object-stored-as-platform
+      description: "R4: The PodDisruptionBudget labelled search.miloapis.com/tenant: platform must be stored as platform"
+      try:
+        - script:
+            timeout: 30s
+            content: |
+              RESULT=$(cat <<EOF | kubectl create -f - -o json
+              apiVersion: search.miloapis.com/v1alpha1
+              kind: ResourceSearchQuery
+              metadata:
+                name: r4-reindex-owner-platform
+              spec:
+                targetResources:
+                  - group: "policy"
+                    version: v1
+                    kind: PodDisruptionBudget
+                query: "reindex-owner-platform-p4x"
+                limit: 10
+              EOF
+              )
+              echo "$RESULT" | jq -e '[.status.results[]? | select(.resource.metadata.name == "e2e-reindex-platform-pdb")] | length > 0' && \
+              echo "$RESULT" | jq -e '[.status.results[]? | select(.resource.metadata.name == "e2e-reindex-platform-pdb") | select(.tenant.type == "platform") | select(.tenant.name == "platform")] | length > 0'
+            check:
+              ($error): ~
+
     - name: cleanup
       description: "Removes all resources created by this test suite"
       try:
@@ -206,7 +250,7 @@ spec:
             timeout: 90s
             content: |
               kubectl delete resourceindexpolicy e2e-reindex-owner-pdb-policy --ignore-not-found=true || true
-              kubectl delete poddisruptionbudget e2e-reindex-unowned-pdb -n default --ignore-not-found=true || true
+              kubectl delete poddisruptionbudget e2e-reindex-unowned-pdb e2e-reindex-platform-pdb -n default --ignore-not-found=true || true
               kubectl delete namespace organization-e2e-reindex-acme --ignore-not-found=true || true
             check:
               ($error): ~

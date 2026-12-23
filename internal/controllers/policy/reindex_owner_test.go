@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
+	"go.miloapis.net/search/internal/ownership"
 	"go.miloapis.net/search/internal/tenant"
 	searchv1alpha1 "go.miloapis.net/search/pkg/apis/search/v1alpha1"
 )
@@ -44,6 +45,12 @@ func widget(name, namespace string, refs ...metav1.OwnerReference) *unstructured
 	return obj
 }
 
+func platformWidget(name, namespace string) *unstructured.Unstructured {
+	obj := widget(name, namespace)
+	obj.SetLabels(map[string]string{ownership.TenantLabel: ownership.TypePlatform})
+	return obj
+}
+
 func reindexOwners(t *testing.T, multiTenant bool, tenantInfo tenant.TenantInfo) map[string]publishedOwner {
 	t.Helper()
 
@@ -60,6 +67,8 @@ func reindexOwners(t *testing.T, multiTenant bool, tenantInfo tenant.TenantInfo)
 			APIVersion: "iam.miloapis.com/v1alpha1", Kind: "User", Name: "alice", UID: "u1",
 		}),
 		widget("unowned-widget", "milo-system"),
+		platformWidget("platform-widget", "milo-system"),
+		platformWidget("marked-org-widget", "organization-acme"),
 	)
 
 	pub := &recordingPublisher{owners: map[string]publishedOwner{}}
@@ -80,8 +89,8 @@ func reindexOwners(t *testing.T, multiTenant bool, tenantInfo tenant.TenantInfo)
 	if err != nil {
 		t.Fatalf("publishReindexMessagesForTenant: %v", err)
 	}
-	if n != 4 || len(pub.owners) != 4 {
-		t.Fatalf("published %d messages for %d objects, want 4", n, len(pub.owners))
+	if n != 6 || len(pub.owners) != 6 {
+		t.Fatalf("published %d messages for %d objects, want 6", n, len(pub.owners))
 	}
 	return pub.owners
 }
@@ -90,10 +99,12 @@ func TestReindex_PlatformTenant_StoresEachObjectUnderItsOwner(t *testing.T) {
 	got := reindexOwners(t, true, tenant.PlatformTenantInfo)
 
 	want := map[string]publishedOwner{
-		"org-widget":     {tenant: "acme", tenantType: "Organization"},
-		"project-widget": {tenant: "p-one", tenantType: "Project"},
-		"user-widget":    {tenant: "alice", tenantType: "User"},
-		"unowned-widget": {tenant: "unscoped", tenantType: "unscoped"},
+		"org-widget":        {tenant: "acme", tenantType: "Organization"},
+		"project-widget":    {tenant: "p-one", tenantType: "Project"},
+		"user-widget":       {tenant: "alice", tenantType: "User"},
+		"unowned-widget":    {tenant: "unscoped", tenantType: "unscoped"},
+		"platform-widget":   {tenant: "platform", tenantType: "platform"},
+		"marked-org-widget": {tenant: "acme", tenantType: "Organization"},
 	}
 	for name, w := range want {
 		if got[name] != w {
@@ -101,7 +112,7 @@ func TestReindex_PlatformTenant_StoresEachObjectUnderItsOwner(t *testing.T) {
 		}
 	}
 	for name, o := range got {
-		if o.tenantType == tenant.TenantTypePlatform {
+		if name != "platform-widget" && o.tenantType == tenant.TenantTypePlatform {
 			t.Errorf("%s: stored as platform-owned", name)
 		}
 	}

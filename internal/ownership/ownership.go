@@ -11,11 +11,13 @@ const (
 	TypeOrganization = "Organization"
 	TypeProject      = "Project"
 	TypeUser         = "User"
+	TypePlatform     = "platform"
 
 	Unscoped = "unscoped"
 
 	OrganizationNamespacePrefix = "organization-"
 	OrganizationNameLabel       = "resourcemanager.miloapis.com/organization-name"
+	TenantLabel                 = "search.miloapis.com/tenant"
 
 	resourceManagerGroup = "resourcemanager.miloapis.com"
 	iamGroup             = "iam.miloapis.com"
@@ -65,6 +67,10 @@ func FromObject(obj *unstructured.Unstructured) (Owner, bool) {
 
 	if name := obj.GetLabels()[OrganizationNameLabel]; name != "" {
 		return Owner{Type: TypeOrganization, Name: name}, true
+	}
+
+	if obj.GetLabels()[TenantLabel] == TypePlatform {
+		return Owner{Type: TypePlatform, Name: TypePlatform}, true
 	}
 
 	return Owner{}, false

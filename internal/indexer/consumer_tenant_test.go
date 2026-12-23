@@ -18,6 +18,12 @@ func tenantTestObject(namespace string, refs ...metav1.OwnerReference) *unstruct
 	return obj
 }
 
+func platformTestObject(namespace string) *unstructured.Unstructured {
+	obj := tenantTestObject(namespace)
+	obj.SetLabels(map[string]string{ownership.TenantLabel: ownership.TypePlatform})
+	return obj
+}
+
 func scopeAnnotations(scopeType, scopeName string) map[string]string {
 	a := map[string]string{ScopeTypeAnnotationKey: scopeType}
 	if scopeName != "" {
@@ -73,6 +79,21 @@ func TestTenantForEvent(t *testing.T) {
 			multiTenant: true,
 			wantName:    "platform",
 			wantType:    "Global",
+		},
+		{
+			name:        "no scope annotation, platform tenant label",
+			obj:         platformTestObject("default"),
+			multiTenant: true,
+			wantName:    "platform",
+			wantType:    "platform",
+		},
+		{
+			name:        "project scope wins over the platform tenant label",
+			annotations: scopeAnnotations("Project", "p-one"),
+			obj:         platformTestObject("default"),
+			multiTenant: true,
+			wantName:    "p-one",
+			wantType:    "Project",
 		},
 		{
 			name:        "project scope is taken from the request",

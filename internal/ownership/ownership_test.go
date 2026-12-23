@@ -165,6 +165,43 @@ func TestFromObject(t *testing.T) {
 			wantOK: false,
 		},
 		{
+			name:   "platform tenant label",
+			obj:    object("", map[string]string{TenantLabel: "platform"}),
+			want:   Owner{Type: TypePlatform, Name: TypePlatform},
+			wantOK: true,
+		},
+		{
+			name:   "platform tenant label with another value is ignored",
+			obj:    object("", map[string]string{TenantLabel: "acme"}),
+			wantOK: false,
+		},
+		{
+			name:   "organization namespace wins over the platform tenant label",
+			obj:    object("organization-acme", map[string]string{TenantLabel: "platform"}),
+			want:   Owner{Type: TypeOrganization, Name: "acme"},
+			wantOK: true,
+		},
+		{
+			name: "owner reference wins over the platform tenant label",
+			obj: object("", map[string]string{TenantLabel: "platform"},
+				ref("iam.miloapis.com/v1alpha1", "User", "alice")),
+			want:   Owner{Type: TypeUser, Name: "alice"},
+			wantOK: true,
+		},
+		{
+			name:   "organization name label wins over the platform tenant label",
+			obj:    object("", map[string]string{OrganizationNameLabel: "acme", TenantLabel: "platform"}),
+			want:   Owner{Type: TypeOrganization, Name: "acme"},
+			wantOK: true,
+		},
+		{
+			name: "conflicting owner references do not fall back to the platform tenant label",
+			obj: object("", map[string]string{TenantLabel: "platform"},
+				ref("iam.miloapis.com/v1alpha1", "User", "alice"),
+				ref("iam.miloapis.com/v1alpha1", "User", "bob")),
+			wantOK: false,
+		},
+		{
 			name:   "nil object",
 			obj:    nil,
 			wantOK: false,
